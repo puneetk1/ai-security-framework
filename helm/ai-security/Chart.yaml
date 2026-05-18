@@ -1,0 +1,24 @@
+apiVersion: v2
+name: ai-security
+description: Enterprise AI Security Framework — Discovery, DLP, IAM, SIEM, LiteLLM
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - ai-security
+  - dlp
+  - litellm
+  - enterprise
+  - siem
+home: https://github.com/your-org/ai-security-framework
+maintainers:
+  - name: Platform Security Team
+dependencies:
+  - name: postgresql
+    version: "15.5.38"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: postgresql.enabled
+  - name: redis
+    version: "20.6.2"
+    repository: "https://charts.bitnami.com/bitnami"
+    condition: redis.enabled

@@ -1,0 +1,106 @@
+---
+# Main application configuration
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-security-config
+  namespace: ai-security
+data:
+  ENVIRONMENT: "production"
+  API_HOST: "0.0.0.0"
+  API_PORT: "8080"
+  API_WORKERS: "4"
+  LITELLM_PROXY_HOST: "litellm-proxy"
+  LITELLM_PROXY_PORT: "4000"
+  LITELLM_CONFIG_PATH: "/app/configs/litellm_config.yaml"
+  DLP_ENABLED: "true"
+  DLP_BLOCK_ON_VIOLATION: "true"
+  DLP_ALERT_THRESHOLD: "medium"
+  PRESIDIO_ENABLED: "true"
+  IAM_SCAN_ENABLED: "true"
+  IAM_SCAN_INTERVAL_SECONDS: "3600"
+  SCAN_INTERVAL_SECONDS: "300"
+  K8S_ENABLED: "true"
+  ALERT_MIN_SEVERITY: "medium"
+  PROMETHEUS_ENABLED: "true"
+  OTEL_ENABLED: "true"
+
+---
+# LiteLLM config as a ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: ai-security
+data:
+  litellm_config.yaml: |
+    # See configs/litellm_config.yaml for the full config.
+    # Mount this from a Secret or ConfigMap depending on sensitivity.
+    model_list:
+      - model_name: default
+        litellm_params:
+          model: openai/gpt-4o-mini
+          api_key: os.environ/OPENAI_API_KEY
+    general_settings:
+      master_key: os.environ/LITELLM_MASTER_KEY
+      database_url: os.environ/DATABASE_URL
+
+---
+# Secrets template — replace placeholder values before applying
+# In production: use Vault, AWS Secrets Manager, Azure Key Vault, or SOPS
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ai-security-secrets
+  namespace: ai-security
+type: Opaque
+stringData:
+  database-url: "postgresql://aisec:CHANGE_ME@postgres:5432/aisec"
+  redis-url: "redis://:CHANGE_ME@redis:6379/0"
+  redis-password: "CHANGE_ME"
+  postgres-password: "CHANGE_ME"
+  litellm-master-key: "sk-CHANGE_ME"
+  secret-key: "CHANGE_ME_RANDOM_32_CHARS"
+
+---
+# AI Provider API keys — injected into LiteLLM
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ai-provider-keys
+  namespace: ai-security
+type: Opaque
+stringData:
+  OPENAI_API_KEY: ""
+  ANTHROPIC_API_KEY: ""
+  AZURE_OPENAI_API_KEY: ""
+  AZURE_OPENAI_ENDPOINT: ""
+  AWS_REGION: "us-east-1"
+  GCP_PROJECT_ID: ""
+  GROQ_API_KEY: ""
+  MISTRAL_API_KEY: ""
+  HUGGINGFACE_API_KEY: ""
+  TOGETHER_API_KEY: ""
+
+---
+# SIEM & notification secrets
+apiVersion: v1
+kind: Secret
+metadata:
+  name: siem-notification-secrets
+  namespace: ai-security
+type: Opaque
+stringData:
+  SLACK_WEBHOOK_URL: ""
+  TEAMS_WEBHOOK_URL: ""
+  PAGERDUTY_ROUTING_KEY: ""
+  ELASTIC_URL: ""
+  ELASTIC_API_KEY: ""
+  SPLUNK_HEC_URL: ""
+  SPLUNK_HEC_TOKEN: ""
+  SOAR_WEBHOOK_URL: ""
+  SOAR_API_KEY: ""
+  EMAIL_SMTP_HOST: ""
+  EMAIL_SMTP_USER: ""
+  EMAIL_SMTP_PASSWORD: ""
+  EMAIL_TO: ""

@@ -1,0 +1,73 @@
+# ─── Core Framework ────────────────────────────────────────────────────────────
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+pydantic-settings==2.7.0
+
+# ─── Database ──────────────────────────────────────────────────────────────────
+sqlalchemy[asyncio]==2.0.36
+asyncpg==0.30.0
+alembic==1.14.0
+
+# ─── Caching & Queuing ─────────────────────────────────────────────────────────
+redis==5.2.1
+aioredis==2.0.1
+
+# ─── HTTP Client ───────────────────────────────────────────────────────────────
+aiohttp==3.11.10
+httpx==0.28.1
+
+# ─── LiteLLM (AI Gateway) ─────────────────────────────────────────────────────
+litellm==1.56.0
+
+# ─── DLP & PII Detection ───────────────────────────────────────────────────────
+presidio-analyzer==2.2.356
+presidio-anonymizer==2.2.356
+spacy==3.8.3
+# Download spacy model after install: python -m spacy download en_core_web_lg
+
+# ─── Scheduling ────────────────────────────────────────────────────────────────
+apscheduler==3.10.4
+
+# ─── Cloud Provider SDKs ───────────────────────────────────────────────────────
+# AWS
+boto3==1.35.91
+botocore==1.35.91
+
+# Azure
+azure-identity==1.19.0
+azure-mgmt-cognitiveservices==13.6.0
+azure-mgmt-authorization==4.0.0
+azure-mgmt-resource==23.1.1
+
+# GCP
+google-cloud-aiplatform==1.73.0
+google-auth==2.37.0
+google-api-python-client==2.156.0
+
+# ─── Kubernetes ────────────────────────────────────────────────────────────────
+kubernetes==31.0.0
+
+# ─── Configuration ─────────────────────────────────────────────────────────────
+python-dotenv==1.0.1
+pyyaml==6.0.2
+
+# ─── Observability ─────────────────────────────────────────────────────────────
+prometheus-client==0.21.1
+opentelemetry-api==1.29.0
+opentelemetry-sdk==1.29.0
+opentelemetry-exporter-otlp==1.29.0
+opentelemetry-instrumentation-fastapi==0.50b0
+
+# ─── Notifications ─────────────────────────────────────────────────────────────
+# (all notifications use built-in smtplib + aiohttp; no additional packages needed)
+
+# ─── Security ──────────────────────────────────────────────────────────────────
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+cryptography==44.0.0
+
+# ─── Utilities ─────────────────────────────────────────────────────────────────
+python-multipart==0.0.20
+orjson==3.10.12
+tenacity==9.0.0

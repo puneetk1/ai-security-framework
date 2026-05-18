@@ -1,0 +1,111 @@
+---
+# Service Account for AI Security Framework
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ai-security-sa
+  namespace: ai-security
+automountServiceAccountToken: false  # Explicitly mount where needed
+
+---
+# ClusterRole — read-only access to scan cluster for AI services
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ai-security-scanner
+rules:
+  # Pod inspection (looking for AI env vars)
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+  # Service inspection (probe AI ports)
+  - apiGroups: [""]
+    resources: ["services", "endpoints"]
+    verbs: ["get", "list", "watch"]
+  # Namespace enumeration
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list"]
+  # Secret key names only (NOT values — we only scan key names)
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["list"]  # list only — can see names but NOT data
+  # ConfigMaps
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]
+  # Deployments, StatefulSets etc.
+  - apiGroups: ["apps"]
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  # RBAC inspection
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings", "clusterroles", "clusterrolebindings"]
+    verbs: ["get", "list", "watch"]
+
+---
+# Bind ClusterRole to service account
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ai-security-scanner-binding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ai-security-scanner
+subjects:
+  - kind: ServiceAccount
+    name: ai-security-sa
+    namespace: ai-security
+
+---
+# NetworkPolicy — restrict which pods can reach the AI Security API
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-security-netpol
+  namespace: ai-security
+spec:
+  podSelector:
+    matchLabels:
+      app: ai-security-api
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow ingress from any namespace (API is cluster-wide)
+    - ports:
+        - port: 8080
+        - port: 9090
+  egress:
+    # Allow DB + Redis communication
+    - to:
+        - podSelector:
+            matchLabels:
+              app: postgres
+      ports:
+        - port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app: redis
+      ports:
+        - port: 6379
+    # Allow LiteLLM communication
+    - to:
+        - podSelector:
+            matchLabels:
+              app: litellm-proxy
+      ports:
+        - port: 4000
+    # Allow external SIEM/notification outbound (HTTPS + syslog)
+    - ports:
+        - port: 443   # HTTPS
+        - port: 514   # syslog
+        - port: 587   # SMTP
+    # Allow K8s API server
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - port: 443
+        - port: 6443

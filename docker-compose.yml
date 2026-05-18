@@ -1,0 +1,184 @@
+version: "3.9"
+
+# ─── AI Security Framework — Full Stack ───────────────────────────────────────
+# Includes: Security API, LiteLLM Proxy, PostgreSQL, Redis, Grafana, Prometheus
+
+networks:
+  ai-security:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+  log_data:
+
+services:
+
+  # ── PostgreSQL — Primary Database ──────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: aisec-postgres
+    networks: [ai-security]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aisec
+      POSTGRES_USER: aisec
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aisec-secure-pw-change-me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aisec"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "5432:5432"
+
+  # ── Redis — Caching & Rate Limiting ────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: aisec-redis
+    networks: [ai-security]
+    restart: unless-stopped
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redis-pw-change-me} --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redis-pw-change-me}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "6379:6379"
+
+  # ── LiteLLM Proxy — AI Gateway ─────────────────────────────────────────────
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: aisec-litellm
+    networks: [ai-security]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://aisec:${POSTGRES_PASSWORD:-aisec-secure-pw-change-me}@postgres:5432/aisec
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-master-key-change-me}
+      STORE_MODEL_IN_DB: "True"
+    volumes:
+      - ./configs/litellm_config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--port", "4000", "--num_workers", "4"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    ports:
+      - "4000:4000"
+
+  # ── AI Security Framework API ──────────────────────────────────────────────
+  ai-security:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    image: ai-security-framework:latest
+    container_name: aisec-api
+    networks: [ai-security]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://aisec:${POSTGRES_PASSWORD:-aisec-secure-pw-change-me}@postgres:5432/aisec
+      REDIS_URL: redis://:${REDIS_PASSWORD:-redis-pw-change-me}@redis:6379/0
+      LITELLM_PROXY_HOST: litellm
+      LITELLM_PROXY_PORT: "4000"
+    volumes:
+      - ./configs:/app/configs:ro
+      - log_data:/var/log/ai-security
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      litellm:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    ports:
+      - "8080:8080"   # API
+      - "9090:9090"   # Prometheus metrics
+
+  # ── Prometheus — Metrics Collection ────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: aisec-prometheus
+    networks: [ai-security]
+    restart: unless-stopped
+    volumes:
+      - ./configs/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    ports:
+      - "9091:9090"
+
+  # ── Grafana — Dashboard & Visualization ────────────────────────────────────
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    container_name: aisec-grafana
+    networks: [ai-security]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-grafana-admin-change-me}
+      GF_SECURITY_ADMIN_USER: admin
+      GF_INSTALL_PLUGINS: grafana-clock-panel
+      GF_SERVER_ROOT_URL: http://localhost:3001
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./dashboards:/etc/grafana/provisioning/dashboards:ro
+    depends_on: [prometheus]
+    ports:
+      - "3001:3000"
+
+  # ── Elasticsearch (SIEM backend — optional) ────────────────────────────────
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.16.1
+    container_name: aisec-elasticsearch
+    networks: [ai-security]
+    restart: unless-stopped
+    profiles: ["siem"]  # Only started with: docker compose --profile siem up
+    environment:
+      - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms512m -Xmx1g
+      - xpack.security.enabled=false
+    volumes:
+      - ./data/elasticsearch:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+
+  # ── Kibana (SIEM UI — optional) ───────────────────────────────────────────
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.16.1
+    container_name: aisec-kibana
+    networks: [ai-security]
+    restart: unless-stopped
+    profiles: ["siem"]
+    environment:
+      ELASTICSEARCH_HOSTS: '["http://elasticsearch:9200"]'
+    depends_on: [elasticsearch]
+    ports:
+      - "5601:5601"

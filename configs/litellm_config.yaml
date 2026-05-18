@@ -1,0 +1,147 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# LiteLLM Proxy Configuration
+# This is the central AI gateway that routes requests to all configured providers.
+# All traffic passes through the AI Security Framework DLP middleware first.
+# ─────────────────────────────────────────────────────────────────────────────
+
+model_list:
+  # ── OpenAI ──────────────────────────────────────────────────────────────────
+  - model_name: gpt-4o
+    litellm_params:
+      model: openai/gpt-4o
+      api_key: os.environ/OPENAI_API_KEY
+      timeout: 60
+      max_retries: 2
+
+  - model_name: gpt-4o-mini
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+
+  - model_name: gpt-4-turbo
+    litellm_params:
+      model: openai/gpt-4-turbo
+      api_key: os.environ/OPENAI_API_KEY
+
+  # ── Anthropic ─────────────────────────────────────────────────────────────
+  - model_name: claude-3-5-sonnet
+    litellm_params:
+      model: anthropic/claude-3-5-sonnet-20241022
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  - model_name: claude-3-haiku
+    litellm_params:
+      model: anthropic/claude-3-haiku-20240307
+      api_key: os.environ/ANTHROPIC_API_KEY
+
+  # ── Azure OpenAI ──────────────────────────────────────────────────────────
+  - model_name: azure-gpt-4o
+    litellm_params:
+      model: azure/gpt-4o
+      api_key: os.environ/AZURE_OPENAI_API_KEY
+      api_base: os.environ/AZURE_OPENAI_ENDPOINT
+      api_version: "2024-10-21"
+
+  # ── AWS Bedrock ───────────────────────────────────────────────────────────
+  - model_name: bedrock-claude-3-5-sonnet
+    litellm_params:
+      model: bedrock/anthropic.claude-3-5-sonnet-20241022-v2:0
+      aws_region_name: os.environ/AWS_REGION
+
+  # ── Google Vertex AI ──────────────────────────────────────────────────────
+  - model_name: gemini-1-5-pro
+    litellm_params:
+      model: vertex_ai/gemini-1.5-pro
+      vertex_project: os.environ/GCP_PROJECT_ID
+      vertex_location: us-central1
+
+  # ── Ollama (self-hosted) ──────────────────────────────────────────────────
+  - model_name: ollama-llama3
+    litellm_params:
+      model: ollama/llama3.2
+      api_base: os.environ/OLLAMA_API_BASE   # e.g. http://ollama:11434
+
+  # ── HuggingFace Inference API ─────────────────────────────────────────────
+  - model_name: hf-mistral-7b
+    litellm_params:
+      model: huggingface/mistralai/Mistral-7B-Instruct-v0.2
+      api_key: os.environ/HUGGINGFACE_API_KEY
+
+  # ── Groq ──────────────────────────────────────────────────────────────────
+  - model_name: groq-llama3
+    litellm_params:
+      model: groq/llama3-8b-8192
+      api_key: os.environ/GROQ_API_KEY
+
+  # ── Together AI ───────────────────────────────────────────────────────────
+  - model_name: together-llama3
+    litellm_params:
+      model: together_ai/meta-llama/Llama-3-8b-chat-hf
+      api_key: os.environ/TOGETHER_API_KEY
+
+  # ── Mistral AI ────────────────────────────────────────────────────────────
+  - model_name: mistral-large
+    litellm_params:
+      model: mistral/mistral-large-latest
+      api_key: os.environ/MISTRAL_API_KEY
+
+# ─── Router Settings ──────────────────────────────────────────────────────────
+router_settings:
+  routing_strategy: usage-based-routing  # least-busy, usage-based-routing, latency-based-routing
+  model_group_alias:
+    # Logical aliases for model groups
+    "default": "gpt-4o-mini"
+    "smart": "gpt-4o"
+    "fast": "groq-llama3"
+
+# ─── LiteLLM General Settings ────────────────────────────────────────────────
+litellm_settings:
+  # Callbacks for logging — routes to AI Security Framework SIEM
+  success_callback: ["langfuse"]     # optional: add "s3", "datadog"
+  failure_callback: ["langfuse"]
+  set_verbose: false
+  drop_params: true                  # Drop unknown params instead of erroring
+  request_timeout: 120
+  num_retries: 2
+  fallbacks:
+    - gpt-4o: ["azure-gpt-4o", "claude-3-5-sonnet"]
+    - gpt-4o-mini: ["groq-llama3", "mistral-large"]
+
+# ─── General Settings ─────────────────────────────────────────────────────────
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  database_connection_pool_limit: 10
+  store_model_in_db: true
+
+  # Budget limits (prevent runaway costs)
+  max_budget: 1000                   # Global max budget in USD
+  budget_duration: "30d"            # Reset period
+  max_parallel_requests: 100
+
+  # Rate limiting
+  rpm_limit: 500                     # Requests per minute (global)
+  tpm_limit: 500000                  # Tokens per minute (global)
+
+  # Guardrails — NOTE: Primary DLP runs in the AI Security Framework proxy
+  # These are secondary guardrails inside LiteLLM
+  guardrails:
+    - guardrail_name: "prompt-injection-guard"
+      litellm_params:
+        guardrail: lakera_guard
+        mode: "during_call"         # pre_call | during_call | post_call
+        api_key: os.environ/LAKERA_GUARD_API_KEY
+
+  # Allowed model providers (deny-list enforcement)
+  allowed_routes:
+    - /v1/chat/completions
+    - /v1/completions
+    - /v1/embeddings
+    - /health
+    - /model/info
+
+# ─── Virtual Keys (per-team/user budgets) ─────────────────────────────────────
+# Configure via the LiteLLM admin API or dashboard after deployment
+# Example:
+#   POST /key/generate
+#   { "team_id": "eng-team", "max_budget": 100, "models": ["gpt-4o-mini"] }

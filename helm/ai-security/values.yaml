@@ -1,0 +1,125 @@
+# AI Security Framework — Helm Values
+# Override any value with: helm install ai-security ./helm/ai-security -f my-values.yaml
+
+replicaCount: 2
+image:
+  repository: ai-security-framework
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8080
+  metricsPort: 9090
+
+ingress:
+  enabled: true
+  className: nginx
+  host: ai-security.your-domain.com
+  tls: true
+  tlsSecretName: ai-security-tls
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: 2000m
+    memory: 4Gi
+
+config:
+  environment: production
+  dlpEnabled: true
+  dlpBlockOnViolation: true
+  dlpAlertThreshold: medium
+  presidioEnabled: true
+  iamScanEnabled: true
+  iamScanIntervalSeconds: 3600
+  scanIntervalSeconds: 300
+  k8sEnabled: true
+  alertMinSeverity: medium
+  prometheusEnabled: true
+
+siem:
+  type: elastic   # elastic | splunk | qradar | syslog | webhook
+  elasticUrl: ""
+  elasticIndex: ai-security-logs
+  splunkHecUrl: ""
+  splunkIndex: ai_security
+  webhookUrl: ""
+
+soar:
+  enabled: false
+  type: webhook
+  webhookUrl: ""
+
+notifications:
+  slack:
+    webhookUrl: ""
+    channel: "#ai-security-alerts"
+  teams:
+    webhookUrl: ""
+  pagerduty:
+    routingKey: ""
+  email:
+    smtpHost: ""
+    smtpPort: 587
+    from: "ai-security@company.com"
+    to: ""
+
+litellm:
+  enabled: true
+  replicaCount: 2
+  image: ghcr.io/berriai/litellm:main-latest
+  masterKey: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+
+postgresql:
+  enabled: true
+  auth:
+    username: aisec
+    password: ""
+    database: aisec
+
+redis:
+  enabled: true
+  auth:
+    password: ""
+
+secrets:
+  # AI Provider keys — set via --set or external secrets operator
+  openaiApiKey: ""
+  anthropicApiKey: ""
+  azureOpenaiApiKey: ""
+  azureOpenaiEndpoint: ""
+  awsRegion: us-east-1
+  gcpProjectId: ""
+  groqApiKey: ""
+  mistralApiKey: ""
+  huggingfaceApiKey: ""
+
+serviceAccount:
+  create: true
+  name: ai-security-sa
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "9090"
+
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: [ai-security-api]
+          topologyKey: kubernetes.io/hostname

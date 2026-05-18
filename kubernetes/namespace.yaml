@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ai-security
+  labels:
+    name: ai-security
+    app.kubernetes.io/managed-by: ai-security-framework
+    security.enterprise.com/monitored: "true"
